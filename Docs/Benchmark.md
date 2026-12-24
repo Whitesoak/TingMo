@@ -6,11 +6,11 @@
 
 | 平台与设置 | 字符正确率 | 编辑距离总和 | 整句完全匹配 |
 | --- | ---: | ---: | ---: |
-| Windows x64，保留口述数字，发布版默认 | 96.50% | 20 | 27 / 40 |
+| Windows x64，保留口述数字，发布版默认 | 96.50% | 20 | 28 / 40 |
 | Windows x64，自动格式化数字 | 89.67% | 59 | 22 / 40 |
 | macOS Apple 芯片，高精度定稿 | 89.84% | 58 | 25 / 40 |
 
-Windows 原生运行的结果见 [GitHub Actions 首次对比](https://github.com/Whitesoak/TingMo/actions/runs/51600192874)。Windows 两种设置都用了同一个 SenseVoiceSmall 量化模型。根据这次对比，发布版将默认值改为保留口述数字。该选项也会影响标点。Mac 使用 Apple 本机语音模型。三组测试都没有输入术语或替换规则。
+表中 Windows 数值取自 [Windows x64 发布版测试](https://github.com/Whitesoak/TingMo/actions/runs/51601032587)。[首次对比](https://github.com/Whitesoak/TingMo/actions/runs/51600192874)中保留口述数字的整句匹配为 27 / 40，两次的总编辑距离相同。Windows 两种设置都用了同一个 SenseVoiceSmall 量化模型。根据这次对比，发布版将默认值改为保留口述数字。该选项也会影响标点。Mac 使用 Apple 本机语音模型。三组测试都没有输入术语或替换规则。
 
 **数字格式会影响分数。** 参考稿用汉字写数字，模型输出阿拉伯数字时，即使两个写法表达相同的值，也会按字符差异计分。例如「二零一五年」与「2015年」算四次替换。因此这组数据能说明保留口述数字更接近这份参考稿，不能直接推断 Windows 在听辨语音上领先 Mac 同样的百分点。
 
