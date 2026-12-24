@@ -16,6 +16,45 @@ final class AudioFeed: @unchecked Sendable {
     private var converter: AVAudioConverter?
     private var frames: Int64 = 0
     private var nextMeter = 0.0
+    private var quietSince: Double?
+    private var quietIntervals: [Range<Double>] = []
+    private var energy = 0.0
+    private var energyFrames = 0
+    private var peakDB = -30.0
+
+    // Keep only pause times. Apple's word ranges often touch even across
+    // clearly audible pauses, so end-to-start differences alone are insufficient.
+    func pauses(from start: Double, to end: Double) -> [Range<Double>] {
+        queue.sync { quietIntervals.filter { $0.upperBound > start && $0.lowerBound < end } }
+    }
+
+    private func measure(_ samples: UnsafePointer<Float>, count: Int, scale: Double) {
+        let block = max(1, Int(target.sampleRate / 50))
+        var i = 0
+        while i < count {
+            let n = min(count-i, block-energyFrames)
+            var power: Float = 0
+            vDSP_svesq(samples.advanced(by: i), 1, &power, vDSP_Length(n))
+            energy += Double(power) * scale * scale
+            i += n
+            energyFrames += n
+            if energyFrames < block { continue }
+            let t = Double(frames + Int64(i-block)) / target.sampleRate
+            let db = 10 * log10(max(1e-10, energy / Double(block)))
+            peakDB = max(db, peakDB - 0.035)
+            if db < min(-50, max(-67, peakDB - 31)) {
+                if quietSince == nil { quietSince = t }
+            } else if let since = quietSince {
+                if t-since >= 0.14 {
+                    quietIntervals.append(since..<t)
+                    quietIntervals.removeAll { $0.upperBound < t-120 }
+                }
+                quietSince = nil
+            }
+            energy = 0
+            energyFrames = 0
+        }
+    }
     private var done = false
     private let report: @Sendable (Meter) -> Void
     private let fail: @Sendable (String) -> Void
@@ -72,20 +111,22 @@ final class AudioFeed: @unchecked Sendable {
         }
         guard status != .error else { abort(error?.localizedDescription ?? "音频转换失败。"); return }
         guard output.frameLength > 0 else { return }
-        frames += Int64(output.frameLength)
-        let stamp = Double(frames) / target.sampleRate
+        let countOut = Int(output.frameLength)
+        let stamp = Double(frames + Int64(countOut)) / target.sampleRate
+        var rms: Float = 0
+        if let samples = output.floatChannelData?[0] {
+            measure(samples, count: countOut, scale: 1)
+            vDSP_rmsqv(samples, 1, &rms, vDSP_Length(countOut))
+        } else if let samples = output.int16ChannelData?[0] {
+            var floats = [Float](repeating: 0, count: countOut)
+            vDSP_vflt16(samples, 1, &floats, 1, vDSP_Length(countOut))
+            measure(floats, count: countOut, scale: 1.0 / 32768)
+            vDSP_rmsqv(floats, 1, &rms, vDSP_Length(countOut))
+            rms /= 32768
+        }
+        frames += Int64(countOut)
         if stamp >= nextMeter {
             nextMeter = stamp + 0.045
-            var rms: Float = 0
-            let n = vDSP_Length(output.frameLength)
-            if let samples = output.floatChannelData?[0] {
-                vDSP_rmsqv(samples, 1, &rms, n)
-            } else if let samples = output.int16ChannelData?[0] {
-                var floats = [Float](repeating: 0, count: Int(n))
-                vDSP_vflt16(samples, 1, &floats, 1, n)
-                vDSP_rmsqv(floats, 1, &rms, n)
-                rms /= 32768
-            }
             let db = 20 * log10(max(0.00001, Double(rms)))
             report(Meter(seconds: stamp, level: min(1, max(0, (db + 60) / 55))))
         }

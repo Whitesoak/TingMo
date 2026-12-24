@@ -24,11 +24,17 @@ Windows 版本未签名。Mac 版本使用临时签名，未做 Apple 公证。�
 4. **按需记录。** 默认打开自动记录。关闭后按「开始识别」只看字幕，按「开始记录」保存当前片段。停止记录后可以继续看字幕，再次记录会创建新文件。空闲时按「开始记录」会同时启动识别。
 5. **结束识别。** 等待最后一句定稿。文件按定稿逐段写入，未定稿的草稿可能变化。停止后仍可在「查看全文」复制内容。开始新会话会清空上一次全文。
 
+### 断句与换行
+
+1.1 版在实时预览时就会分行。浮窗尽量保留上一句和当前一句，显示最近两行。随着后续语音到来，文字与换行位置都可能调整。全文、TXT 和 SRT 使用定稿的分段，每段有自己的时间戳。
+
+程序优先在句末、停顿和分句处换行。遇到无标点长句，会结合短语和显示宽度寻找断点，避免拆开小数、版本号或把右引号单独放在下一行。Windows 的中文识别会在本机用 CT-Transformer 恢复标点，使用 1.1 版时请完整解压新包，保留 `models/punct.int8.onnx`。Mac 结合系统分词、音量变化和字词时间来判断停顿。连续语音没有明显停顿时仍可能断错。
+
 ### 识别和纠错
 
 - 两版都能在设置里写固定替换规则，每行一条，例如 `听莫 => 听墨`。规则会直接替换匹配的文字，建议仅用于明确的错词。下次识别时生效。
 - **Mac** 使用 [SpeechAnalyzer](https://developer.apple.com/videos/play/wwdc2025/277/) 和 [Core Audio Tap](https://developer.apple.com/documentation/CoreAudio/capturing-system-audio-with-core-audio-taps)。默认用快速流显示字幕，用独立的标准识别流定稿。可关闭「高精度定稿」降低开销。术语表支持单独一行写入名称。普通话模式对 3 到 12 个汉字的术语尝试纠正一个同音同调的错字。控制台关闭后，可从菜单栏波形图标重新打开或停止。
-- **Windows** 使用 WASAPI 获取声音，转为 16 kHz 单声道，由 [Silero VAD](https://github.com/snakers4/silero-vad) 切分语音，再通过 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 调用阿里巴巴 FunAudioLLM 团队的 [SenseVoiceSmall](https://github.com/FunAudioLLM/SenseVoice) 预训练模型。每累计约 0.8 秒有效音频更新预览，停顿时重新识别整段。长句会分段。可选普通话、英语、日语、韩语、粤语或自动识别。默认勾选「保留口述数字」，保留中文数字，标点也可能随之减少。取消勾选后会自动格式化数字并添加标点。
+- **Windows** 使用 WASAPI 获取声音，转为 16 kHz 单声道，由 [Silero VAD](https://github.com/snakers4/silero-vad) 切分语音，再通过 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 调用阿里巴巴 FunAudioLLM 团队的 [SenseVoiceSmall](https://github.com/FunAudioLLM/SenseVoice) 预训练模型。每累计约 0.8 秒有效音频更新预览，停顿时重新识别整段。长句会分段。可选普通话、英语、日语、韩语、粤语或自动识别。默认勾选「保留口述数字」，保留中文数字并独立补标点。取消勾选后会自动格式化数字。
 
 ## 普通话对比测试
 

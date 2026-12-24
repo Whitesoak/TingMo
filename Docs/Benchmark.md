@@ -12,6 +12,8 @@
 
 表中 Windows 数值取自 [Windows x64 发布版测试](https://github.com/Whitesoak/TingMo/actions/runs/51601032587)。[首次对比](https://github.com/Whitesoak/TingMo/actions/runs/51600192874)中保留口述数字的整句匹配为 27 / 40，两次的总编辑距离相同。Windows 两种设置都用了同一个 SenseVoiceSmall 量化模型。根据这次对比，发布版将默认值改为保留口述数字。该选项也会影响标点。Mac 使用 Apple 本机语音模型。三组测试都没有输入术语或替换规则。
 
+[1.1 版 Windows 复测](https://github.com/Whitesoak/TingMo/actions/runs/51603372347)在两种数字模式下的编辑距离仍为 20 和 59。Mac 复测为 58。字符计分会忽略标点和换行，无法据此推断断句质量。另有自动测试覆盖问句、句尾引号、数字、长句和停顿。
+
 **数字格式会影响分数。** 参考稿用汉字写数字，模型输出阿拉伯数字时，即使两个写法表达相同的值，也会按字符差异计分。例如「二零一五年」与「2015年」算四次替换。因此这组数据能说明保留口述数字更接近这份参考稿，不能直接推断 Windows 在听辨语音上领先 Mac 同样的百分点。
 
 **局限。** 样本总量小，来自普通话朗读，不包含真实办公室会议。模型可能在同类语料上训练过。数字、人名、同音字、多人重叠和强噪声仍需核对。这里测试从 PCM 到文字的流程，未测试实体麦克风、会议软件压缩、声卡或回声。测试快速送入音频，不用于衡量用户从开口到出字的实际延迟。
@@ -39,7 +41,7 @@ python3 Benchmarks/samples.py
 在支持 SpeechAnalyzer 的 Mac 上执行以下命令。首次测试会安装普通话语音资源。
 
 ```sh
-swiftc -O -parse-as-library Sources/TingMo/Audio.swift Sources/TingMo/Recognition.swift Sources/TingMo/Transcript.swift Benchmarks/Mac.swift -o .build/benchMac
+swiftc -O -parse-as-library Sources/TingMo/Audio.swift Sources/TingMo/Recognition.swift Sources/TingMo/Transcript.swift Sources/TingMo/CaptionBreaker.swift Benchmarks/Mac.swift -o .build/benchMac
 .build/benchMac .build/aishell
 python3 Benchmarks/score.py .mac
 ```

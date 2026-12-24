@@ -113,32 +113,39 @@ struct Caption: Sendable, Identifiable {
     let text: String
     var words: [Word] = []
 
-    /// Break long final results at punctuation and pauses using the word clock.
-    func split(using vocabulary: Vocabulary) -> [Caption] {
-        guard words.count > 1 else { return [self] }
-        var result: [Caption] = []
-        var first = 0
-        var length = 0
-        for i in words.indices {
-            let word = words[i]
-            length += word.text.count
-            let stop = word.text.last.map { "。！？!?".contains($0) } ?? false
-            let last = i == words.count - 1
-            let pause = !last && words[i+1].start - word.end > 0.65
-            let long = length >= 36 || word.end - words[first].start >= 7
-            let nextMark = !last && words[i+1].text.allSatisfy { $0.isPunctuation }
-            if last || (!nextMark && (stop || pause || long)) {
-                let section = Array(words[first...i])
-                let text = vocabulary.apply(section.map(\.text).joined())
-                if !text.isEmpty {
-                    result.append(Caption(start: words[first].start, end: max(word.end, words[first].start + 0.01),
-                                          text: text, words: section))
-                }
-                length = 0
-                first = i + 1
+    /// Preserve source timings across display and log splits. A single recognizer
+    /// run may contain a whole phrase, including punctuation.
+    func split(using vocabulary: Vocabulary, pauses: [Range<Double>] = []) -> [Caption] {
+        let runs = words.isEmpty ? [Word(text: text, start: start, end: end)] : words
+        let source = runs.map(\.text).joined()
+        let count = max(1, source.count)
+        let usable = runs.contains { $0.end > $0.start }
+        var chars: [Word] = []
+        for run in runs {
+            let n = Double(max(1, run.text.count))
+            for (j, ch) in run.text.enumerated() {
+                let step = usable ? (run.end-run.start) / n : (end-start) / Double(count)
+                let a = usable ? run.start + step * Double(j) : start + step * Double(chars.count)
+                chars.append(Word(text: String(ch), start: a, end: a + step))
             }
         }
-        return result.count > 1 ? result : [self]
+        let ranges = CaptionBreaker.ranges(source, clock: chars, pauses: pauses)
+        guard ranges.count > 1 else { return [self] }
+        var result: [Caption] = []
+        for range in ranges {
+            let chunk = Array(chars[range])
+            let body = vocabulary.apply(chunk.map(\.text).joined())
+            guard !body.isEmpty else { continue }
+            let a = max(result.last?.end ?? start, chunk.first!.start)
+            let b = min(end, chunk.last!.end)
+            if b <= a, let previous = result.popLast() {
+                result.append(Caption(start: previous.start, end: previous.end,
+                                      text: previous.text + body, words: previous.words + chunk))
+            } else {
+                result.append(Caption(start: a, end: max(a+0.001, b), text: body, words: chunk))
+            }
+        }
+        return result.isEmpty ? [self] : result
     }
 
     // Recognition often finalizes a sentence seconds after the record button was pressed.

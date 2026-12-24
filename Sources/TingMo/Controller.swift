@@ -62,9 +62,8 @@ final class Controller {
     var liveDraft: String { draft.isEmpty && phase == .live ? preview : draft }
     var caption: String {
         if phase == .preparing { return "" }
-        if phase == .live && !preview.isEmpty { return preview }
-        if !draft.isEmpty { return draft }
-        return lines.last?.text ?? ""
+        let current = phase == .live && !preview.isEmpty ? preview : draft
+        return CaptionBreaker.recent(lines, draft: current)
     }
     var placeholder: String {
         switch phase {
@@ -111,7 +110,7 @@ final class Controller {
     }
 
     private func receive(_ item: Caption, final: Bool) {
-        draft = final ? "" : item.text
+        draft = final ? "" : CaptionBreaker.layout(item.text)
         guard final else { return }
         if lastSound <= item.end + 0.45 { preview = "" }
         if !item.text.isEmpty {
@@ -152,7 +151,7 @@ final class Controller {
                     self.receive(line, final: final)
                 }, onPreview: { [weak self] text in
                     guard let self, self.token == key else { return }
-                    self.preview = text
+                    self.preview = CaptionBreaker.layout(text)
                 }, meter: { [weak self] value in
                     Task { @MainActor in
                         guard let self, self.token == key, self.phase == .live else { return }

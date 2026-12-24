@@ -68,7 +68,7 @@ import Testing
     if ProcessInfo.processInfo.environment["TINGMO_REALTIME"] == "1" { #expect(previewBeforeEnd) }
     try await recognition.finish()
     let text = finals.map(\.text).joined()
-    print("Drafts", drafts, "finals", finals.count, "transcript", text)
+    print("Drafts", drafts, "finals", finals.count, "lines", finals.map(\.text).joined(separator: " | "))
     #expect(drafts > 0)
     #expect(!text.isEmpty)
     #expect(abs(feed.seconds - Double(file.length) / file.processingFormat.sampleRate) < 0.05)
@@ -117,4 +117,59 @@ import Testing
     }
     #expect(try String(contentsOf: first.url, encoding: .utf8) == "[00:00:00] 甲\n")
     #expect(try String(contentsOf: second.url, encoding: .utf8) == "[00:00:00] 丙\n")
+}
+
+@Test func sentencesAndQuotes() {
+    let raw = "他说：“开始吧！”我们先确认版本 3.14。还有问题吗？"
+    #expect(CaptionBreaker.layout(raw) == "他说：“开始吧！”\n我们先确认版本 3.14。\n还有问题吗？")
+    #expect(CaptionBreaker.layout("Dr. Wang is here. Let's start!") == "Dr. Wang is here.\nLet's start!")
+    #expect(CaptionBreaker.layout("九点半发布v1.2.0，记得检查。") == "九点半发布v1.2.0，记得检查。")
+}
+
+@Test func previewAndFinalUseSameBreaks() {
+    let raw = "我们已经完成本次产品全部功能的测试然后我们一起确认下周的具体发布日期"
+    let caption = Caption(start: 10, end: 19, text: raw, words: [Word(text: raw, start: 10, end: 19)])
+    let items = caption.split(using: Vocabulary(""))
+    #expect(items.count == 2)
+    #expect(items.last?.text.hasPrefix("然后") == true)
+    #expect(items.map(\.text).joined() == raw)
+    #expect(items.map(\.text).joined(separator: "\n") == CaptionBreaker.layout(raw))
+    #expect(abs((items.first?.end ?? 0) - (items.last?.start ?? 99)) < 0.0001)
+    #expect(CaptionBreaker.recent(items, draft: "大家有问题吗") == "然后我们一起确认下周的具体发布日期\n大家有问题吗")
+    #expect(CaptionBreaker.recent(items, draft: "收到。\n谢谢。") == "收到。\n谢谢。")
+}
+
+@Test func timingKeepsShortBreathsTogether() {
+    func parts(_ pause: Double) -> [Caption] {
+        let one = Word(text: "报告已经整理完毕", start: 0, end: 2)
+        let two = Word(text: "我们明天继续讨论", start: 2 + pause, end: 5)
+        let input = Caption(start: 0, end: 5, text: one.text + two.text, words: [one,two])
+        return input.split(using: Vocabulary(""))
+    }
+    #expect(parts(0.16).count == 1)
+    let result = parts(0.78)
+    #expect(result.map(\.text) == ["报告已经整理完毕", "我们明天继续讨论"])
+    #expect(abs((result.last?.start ?? 0) - 2.78) < 0.001)
+    #expect(result.first?.end == 2)
+}
+
+@Test func breakAtClauseAndKeepNumbers() {
+    let raw = "今天是二零二六年十二月二十四日，请大家在下午三点前提交报告。"
+    #expect(CaptionBreaker.layout(raw) == "今天是二零二六年十二月二十四日，\n请大家在下午三点前提交报告。")
+    let never = "这是一个没有标点也没有明显停顿的连续语音片段需要在恰当的词语之间分成易于阅读的若干行"
+    let result = CaptionBreaker.layout(never).split(separator: "\n")
+    #expect(result.count >= 2)
+    #expect(result.joined() == never)
+    #expect(result.allSatisfy { $0.count <= 23 && $0.count >= 3 })
+}
+
+@Test func contiguousModelTimesUseMeasuredPauses() {
+    let raw = "报告已经整理完毕我们明天继续讨论"
+    let input = Caption(start: 0, end: 8, text: raw, words: [
+        Word(text: "报告已经整理完毕", start: 0, end: 4),
+        Word(text: "我们明天继续讨论", start: 4, end: 8)
+    ])
+    let result = input.split(using: Vocabulary(""), pauses: [4.05..<4.6])
+    #expect(result.map(\.text) == ["报告已经整理完毕", "我们明天继续讨论"])
+    #expect(result.map(\.start) == [0, 4])
 }

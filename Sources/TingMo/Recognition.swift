@@ -108,7 +108,8 @@ final class Recognition {
                     }
                     let line = Caption(start: from, end: to, text: text, words: words)
                     if result.isFinal {
-                        for part in line.split(using: vocabulary) { onText(part, true) }
+                        let pauses = feed.pauses(from: from, to: to)
+                        for part in line.split(using: vocabulary, pauses: pauses) { onText(part, true) }
                     } else { onText(line, false) }
                 }
                 if self?.closing == false { failure("本地识别服务意外结束，请重新开始。") }
