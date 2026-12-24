@@ -3,6 +3,7 @@ using TingMo;
 
 var directory = Path.GetFullPath(args[0]);
 var files = Directory.GetFiles(args[1], "*.wav").OrderBy(x => x);
+SentenceTests.Check(directory);
 SelfTest.Check(directory, files.First());
 string result = "";
 int previewCount = 0;

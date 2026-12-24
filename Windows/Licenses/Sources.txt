@@ -17,3 +17,10 @@ https://github.com/naudio/NAudio
 桌面环境为 Microsoft .NET 和 WPF
 https://github.com/dotnet/runtime
 https://github.com/dotnet/wpf
+
+中文标点恢复采用阿里巴巴 FunASR 的 CT-Transformer 模型
+https://modelscope.cn/models/iic/punc_ct-transformer_zh-cn-common-vocab272727-pytorch/summary
+转换来源为 k2-fsa / sherpa-onnx
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/punctuation-models
+sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2
+内含的 model.int8.onnx 在应用中重命名为 punct.int8.onnx，权重未经修改。许可见 FunASR-model.txt。

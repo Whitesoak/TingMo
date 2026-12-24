@@ -165,6 +165,13 @@ public partial class ConsoleWindow : Window
         CaptionScroll.ScrollToEnd();
         overlay.Caption(text);
     }
+    private void ShowSpeech()
+    {
+        var pending = draft.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        var recent = lines.TakeLast(2).Select(c => c.Text).Concat(pending).TakeLast(2);
+        Display(string.Join("\n", recent));
+    }
+
     private void UI(Action a) => Dispatcher.BeginInvoke(a);
     private async void Failure(string message)
     {
@@ -180,8 +187,8 @@ public partial class ConsoleWindow : Window
         var next = new Session(options with {}, c => UI(() => {
             draft = "";
             lines.Add(c);
-            Display(c.Text);
-        }), text => UI(() => { draft = text; Display(text); }),
+            ShowSpeech();
+        }), text => UI(() => { draft = text; ShowSpeech(); }),
         message => UI(() => Failure(message)),
         path => UI(() => {
             recording = path != null;

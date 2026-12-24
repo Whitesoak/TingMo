@@ -14,6 +14,7 @@ public sealed class Engine : IDisposable
     private const int Window = 512;
     private readonly OfflineRecognizer recognizer;
     private readonly VoiceActivityDetector vad;
+    private readonly OfflinePunctuation? punctuation;
     private readonly Action<Caption> commit;
     private readonly Action<string>? preview;
     private readonly (string From, string To)[] rules;
@@ -48,10 +49,16 @@ public sealed class Engine : IDisposable
         detector.SileroVad.Threshold = 0.39f;
         detector.SileroVad.MinSilenceDuration = 0.62f;
         detector.SileroVad.MinSpeechDuration = 0.18f;
-        detector.SileroVad.MaxSpeechDuration = 12f;
+        detector.SileroVad.MaxSpeechDuration = 17f;
         detector.SileroVad.WindowSize = Window;
         detector.SampleRate = Rate;
         detector.NumThreads = 1;
+        if (language is "zh" or "auto" or "yue") {
+            var punct = new OfflinePunctuationConfig();
+            punct.Model.CtTransformer = Asset("punct.int8.onnx");
+            punct.Model.NumThreads = 1;
+            punctuation = new OfflinePunctuation(punct);
+        }
         recognizer = new OfflineRecognizer(config);
         vad = new VoiceActivityDetector(detector, 60);
     }
@@ -74,8 +81,8 @@ public sealed class Engine : IDisposable
             Drain();
             if (active && showPreview && preview != null && rolling.Count - lastPreview >= Rate * 0.8) {
                 lastPreview = rolling.Count;
-                var text = Recognize(rolling.ToArray());
-                if (text.Length != 0) preview(text);
+                var parts = Recognize(rolling.ToArray(), 0, false);
+                if (parts.Count != 0) preview(string.Join("\n", parts.Select(c => c.Text)));
             }
         }
     }
@@ -86,23 +93,26 @@ public sealed class Engine : IDisposable
             var segment = vad.Front();
             vad.Pop();
             double start = origin + segment.Start / (double)Rate;
-            double end = start + segment.Samples.Length / (double)Rate;
-            string text = Recognize(segment.Samples);
-            if (text.Length != 0) commit(new(start, end, text));
+            foreach (var part in Recognize(segment.Samples, start, true)) commit(part);
             rolling.Clear();
             lastPreview = 0;
         }
     }
 
-    private string Recognize(float[] audio)
+    private List<Caption> Recognize(float[] audio, double start, bool final)
     {
-        if (audio.Length < Rate / 8) return "";
+        if (audio.Length < Rate / 8) return [];
         using var stream = recognizer.CreateStream();
         stream.AcceptWaveform(Rate, audio);
         recognizer.Decode(stream);
-        var result = Tags.Replace(stream.Result.Text, "").Trim();
-        foreach (var rule in rules) result = result.Replace(rule.From, rule.To, StringComparison.Ordinal);
-        return result;
+        var raw = stream.Result;
+        var text = Tags.Replace(raw.Text, "").Trim();
+        foreach (var rule in rules) text = text.Replace(rule.From, rule.To, StringComparison.Ordinal);
+        if (punctuation != null && text.Any(c => c is >= '\u3400' and <= '\u9fff')
+            && !text.Any(c => "。！？；".Contains(c))) {
+            text = CaptionBreaker.Restore(text, punctuation.AddPunct(text), final);
+        }
+        return CaptionBreaker.Split(text, start, start + audio.Length / (double)Rate, raw.Tokens, raw.Timestamps, audio);
     }
 
     // A record boundary forces completion before switching files. The sample
@@ -119,5 +129,5 @@ public sealed class Engine : IDisposable
         origin = nextStart;
     }
 
-    public void Dispose() { vad.Dispose(); recognizer.Dispose(); }
+    public void Dispose() { vad.Dispose(); recognizer.Dispose(); punctuation?.Dispose(); }
 }
