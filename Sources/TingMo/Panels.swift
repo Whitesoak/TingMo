@@ -97,14 +97,22 @@ struct FloatingCaption: View {
                     Circle().fill(Color.coral).frame(width: 6, height: 6)
                 }
                 Spacer()
-                if hover {
-                    Button { model.showConsole?() } label: { Image(systemName: "macwindow") }
-                        .help("显示控制台")
-                    Button { model.toggle() } label: { Image(systemName: model.busy ? "stop.fill" : "play.fill") }
-                        .help(model.action).disabled(model.phase == .finishing)
-                    Button { model.floating = false } label: { Image(systemName: "xmark") }
-                        .help("隐藏字幕浮窗")
-                }
+                HStack(spacing: 4) {
+                    Button { model.showConsole?() } label: {
+                        Image(systemName: "macwindow").frame(width: 26, height: 24).contentShape(Rectangle())
+                    }.help("显示控制台")
+                    Button { model.toggle() } label: {
+                        Image(systemName: model.busy ? "stop.fill" : "play.fill")
+                            .frame(width: 26, height: 24).contentShape(Rectangle())
+                    }.help(model.action).disabled(model.phase == .finishing)
+                    Button { model.floating = false } label: {
+                        Image(systemName: "xmark").frame(width: 26, height: 24).contentShape(Rectangle())
+                    }.help("隐藏字幕浮窗")
+                }.opacity(hover ? 1 : 0.65)
+            }
+            .overlay {
+                Capsule().fill(.white.opacity(hover ? 0.6 : 0.25)).frame(width: 36, height: 4)
+                    .help("按住字幕或背景拖动浮窗")
             }
             .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.78))
             .frame(height: 16)
@@ -120,6 +128,7 @@ struct FloatingCaption: View {
                     in: RoundedRectangle(cornerRadius: 19))
         .overlay(RoundedRectangle(cornerRadius: 19).stroke(.white.opacity(0.13), lineWidth: 1))
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
         .onHover { hover = $0 }
     }
 }

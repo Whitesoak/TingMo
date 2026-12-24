@@ -56,6 +56,8 @@ final class Controller {
     private var logs: [LogFile] = []
     private var vocabulary = Vocabulary("")
     private var preview = ""
+    @ObservationIgnored private var fastLayout = CaptionPreview()
+    @ObservationIgnored private var standardLayout = CaptionPreview()
     private var lastSound = 0.0
 
     var busy: Bool { phase != .idle }
@@ -110,9 +112,13 @@ final class Controller {
     }
 
     private func receive(_ item: Caption, final: Bool) {
-        draft = final ? "" : CaptionBreaker.layout(item.text)
+        draft = final ? "" : standardLayout.update(item.text)
         guard final else { return }
-        if lastSound <= item.end + 0.45 { preview = "" }
+        standardLayout = CaptionPreview()
+        if lastSound <= item.end + 0.45 {
+            preview = ""
+            fastLayout = CaptionPreview()
+        }
         if !item.text.isEmpty {
             lines.append(Caption(start: item.start, end: item.end, text: item.text))
         }
@@ -132,6 +138,8 @@ final class Controller {
 
     private func start(record: Bool) {
         guard !busy else { return }
+        fastLayout = CaptionPreview()
+        standardLayout = CaptionPreview()
         phase = .preparing
         status = "正在准备…"
         error = nil
@@ -151,7 +159,7 @@ final class Controller {
                     self.receive(line, final: final)
                 }, onPreview: { [weak self] text in
                     guard let self, self.token == key else { return }
-                    self.preview = CaptionBreaker.layout(text)
+                    self.preview = self.fastLayout.update(text)
                 }, meter: { [weak self] value in
                     Task { @MainActor in
                         guard let self, self.token == key, self.phase == .live else { return }

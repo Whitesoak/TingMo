@@ -173,3 +173,39 @@ import Testing
     #expect(result.map(\.text) == ["报告已经整理完毕", "我们明天继续讨论"])
     #expect(result.map(\.start) == [0, 4])
 }
+
+@Test @MainActor func dragSurfaceExcludesOnlyPanelButtons() {
+    for height in [89.0, 109, 135] {
+        let size = CGSize(width: 640, height: height)
+        #expect(CaptionPanel.isDragPoint(CGPoint(x: 320, y: height-18), size: size))
+        #expect(CaptionPanel.isDragPoint(CGPoint(x: 320, y: 36), size: size))
+        #expect(CaptionPanel.isDragPoint(CGPoint(x: 610, y: 24), size: size))
+        for x in [547.0, 577, 607] {
+            #expect(!CaptionPanel.isDragPoint(CGPoint(x: x, y: height-18), size: size))
+        }
+    }
+}
+
+@Test func balanceBeforeNextFullStop() {
+    let meeting = "我们今天先把会议纪要发出去，好吗？明天继续讨论。"
+    #expect(CaptionBreaker.layout(meeting) == "我们今天先把会议纪要发出去，好吗？\n明天继续讨论。")
+    let send = "如果今天没有其他问题，我们就把材料发给客户，谢谢。"
+    #expect(CaptionBreaker.layout(send) == "如果今天没有其他问题，\n我们就把材料发给客户，谢谢。")
+    let payment = "请把报销金额改为12,345.67元，明天上午10:30之前发给我。"
+    let layout = CaptionBreaker.layout(payment)
+    #expect(layout.contains("12,345.67元") && layout.contains("10:30"))
+    #expect(layout.replacingOccurrences(of: "\n", with: "") == payment)
+}
+
+@Test func rollingPreviewAllowsCorrections() {
+    var preview = CaptionPreview()
+    let seed = "已经收到大家提交的会议文件然后请大家确认明天下午的安排"
+    let first = preview.update(seed)
+    #expect(first.contains("\n"))
+    _ = preview.update(seed + "和")
+    let next = preview.update(seed + "和下周的工作计划")
+    #expect(first.split(separator: "\n").first == next.split(separator: "\n").first)
+    let revision = "已经收到通知。请等一下。"
+    #expect(preview.update(revision) == "已经收到通知。\n请等一下。")
+    #expect(preview.update("") == "")
+}

@@ -13,8 +13,33 @@ enum App {
     }
 }
 
-final class SubtitleHost: NSHostingView<FloatingCaption> {
-    override var mouseDownCanMoveWindow: Bool { true }
+// SwiftUI text and hover tracking can consume the initial click before
+// AppKit's background dragging sees it. Route the event at the panel.
+final class CaptionPanel: NSPanel {
+    static let controlsWidth: CGFloat = 3 * 26 + 2 * 4
+    static func isDragPoint(_ point: CGPoint, size: CGSize) -> Bool {
+        let controls = CGRect(x: size.width - 20 - controlsWidth, y: size.height - 30,
+                              width: controlsWidth, height: 24)
+        return CGRect(origin: .zero, size: size).contains(point) && !controls.contains(point)
+    }
+
+    private var grab: NSPoint?
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown where Self.isDragPoint(event.locationInWindow, size: frame.size):
+            grab = event.locationInWindow
+        case .leftMouseDragged where grab != nil:
+            guard let grab else { return }
+            let pointer = convertPoint(toScreen: event.locationInWindow)
+            setFrameOrigin(NSPoint(x: pointer.x - grab.x, y: pointer.y - grab.y))
+        case .leftMouseUp where grab != nil:
+            grab = nil
+            UserDefaults.standard.set(NSStringFromPoint(frame.origin), forKey: "captionOrigin")
+        default:
+            super.sendEvent(event)
+        }
+    }
 }
 
 @MainActor
@@ -22,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = Controller()
     private let console = NSWindow(contentRect: .zero, styleMask: [.titled, .miniaturizable, .closable],
                                    backing: .buffered, defer: false)
-    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+    private let panel = CaptionPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
     private var item: NSStatusItem!
     private var quitting = false
@@ -52,11 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
-        panel.isMovableByWindowBackground = true
+        panel.isMovable = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        let subtitle = SubtitleHost(rootView: FloatingCaption(model: model))
+        let subtitle = NSHostingView(rootView: FloatingCaption(model: model))
         subtitle.sizingOptions = []
         panel.contentView = subtitle
         updatePanelSize()
@@ -88,8 +113,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func display(_ visible: Bool) {
         defer { updateMenus() }
         if !visible { panel.orderOut(nil); return }
+        if !positioned, let stored = UserDefaults.standard.string(forKey: "captionOrigin") {
+            panel.setFrameOrigin(NSPointFromString(stored))
+            positioned = true
+        }
         let screens = NSScreen.screens
-        if !positioned || !screens.contains(where: { $0.visibleFrame.intersects(panel.frame.insetBy(dx: 60, dy: 20)) }) {
+        let visible = screens.contains { screen in
+            let overlap = screen.visibleFrame.intersection(panel.frame)
+            return overlap.width >= 100 && overlap.height >= 36
+        }
+        if !positioned || !visible {
             let screen = console.screen ?? NSScreen.main
             if let frame = screen?.visibleFrame {
                 panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + 72))

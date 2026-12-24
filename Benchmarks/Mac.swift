@@ -11,7 +11,7 @@ enum Benchmark {
             let engine = try await Recognition.prepare(.chinese, vocabulary: Vocabulary("")) { _ in }
             var final = ""
             let feed = try await engine.start(onText: { line, done in
-                if done { final += line.text }
+                if done { final += line.text + "\n" }
             }, meter: { _ in }, failure: { fatalError($0) })
             while input.framePosition < input.length {
                 let chunk = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 512)!
