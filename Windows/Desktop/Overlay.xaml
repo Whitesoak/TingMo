@@ -2,16 +2,19 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Topmost="True" AllowsTransparency="True"
         ShowInTaskbar="False" ShowActivated="False" WindowStyle="None" ResizeMode="NoResize"
         Background="Transparent" FontFamily="Microsoft YaHei UI" SizeToContent="Height">
-    <Border x:Name="Shell" CornerRadius="18" Padding="20,9,20,14" MouseLeftButtonDown="Drag">
+    <Border x:Name="Shell" CornerRadius="18" Padding="20,9,20,14" PreviewMouseLeftButtonDown="Drag" Cursor="SizeAll">
       <StackPanel>
-        <DockPanel Margin="0,0,0,3">
-          <TextBlock Text="听墨" Foreground="#83F5CE" VerticalAlignment="Center"/>
-          <Button Content="✕" DockPanel.Dock="Right" Click="HidePanel" Foreground="White" Padding="6,1"
-                  Background="Transparent" BorderThickness="0" ToolTip="隐藏浮窗"/>
-          <Button Content="控制台" HorizontalAlignment="Right" Click="Console" Foreground="#DCFFF7"
-                  Padding="6,1" Background="Transparent" BorderThickness="0"/>
-        </DockPanel>
-        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center">
+        <Grid Margin="0,0,0,3">
+          <DockPanel>
+            <TextBlock Text="听墨" Foreground="#83F5CE" VerticalAlignment="Center"/>
+            <Button x:Name="CloseButton" Cursor="Hand" Content="✕" DockPanel.Dock="Right" Click="HidePanel" Foreground="White" Padding="6,1"
+                    Background="Transparent" BorderThickness="0" ToolTip="隐藏浮窗"/>
+            <Button x:Name="ConsoleButton" Cursor="Hand" Content="控制台" HorizontalAlignment="Right" Click="Console" Foreground="#DCFFF7"
+                    Padding="6,1" Background="Transparent" BorderThickness="0"/>
+          </DockPanel>
+          <Border x:Name="Grip" Width="36" Height="4" CornerRadius="2" Background="#66FFFFFF" ToolTip="按住字幕或背景拖动浮窗"/>
+        </Grid>
+        <ScrollViewer x:Name="Scroller" IsHitTestVisible="False" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center">
           <TextBlock x:Name="Line" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" FontWeight="Medium"/>
         </ScrollViewer>
       </StackPanel>

@@ -7,11 +7,11 @@ public static class CaptionBreaker
 {
     private const string Stop = "。！？!?；;…";
     private const string Comma = "，,：:、";
-    private const string Close = "”’」』）》】〕）\"'";
+    private const string Close = "”’」』）》】〕）)\"'";
     private const string Open = "“‘「『（《【〔(";
     private const string Numbers = "0123456789〇零一二三四五六七八九十百千万亿两点";
     private static readonly string[] Starters = [
-        "接下来", "下一步", "然后", "另外", "首先", "其次", "最后", "所以", "但是", "不过",
+        "接下来", "下一步", "而且", "尽管", "即使", "虽然", "否则", "与此同时", "然后", "另外", "首先", "其次", "最后", "所以", "但是", "不过",
         "如果", "因为", "同时", "还有", "现在", "那么", "我们", "大家", "请大家", "今天", "明天"
     ];
 
@@ -53,6 +53,9 @@ public static class CaptionBreaker
         if (char.IsHighSurrogate(a) || char.IsLowSurrogate(b) || Open.Contains(a) || Close.Contains(b)
             || Stop.Contains(b) || Comma.Contains(b) || ".%％".Contains(b)) return true;
         if (Latin(a) && Latin(b)) return true;
+        if (i > 1 && ",，:：".Contains(a) && char.IsDigit(s[i-2]) && char.IsDigit(b)) return true;
+        if (i > 1 && "'’".Contains(a) && Latin(s[i-2]) && Latin(b)) return true;
+        if (i+1 < s.Length && "'’".Contains(b) && Latin(a) && Latin(s[i+1])) return true;
         if (i > 1 && ".-/:@".Contains(a) && Latin(s[i-2]) && Latin(b)) return true;
         if (i+1 < s.Length && "-/@".Contains(b) && Latin(a) && Latin(s[i+1])) return true;
         return Numbers.Contains(a) && (Numbers.Contains(b) || "年月日号时分秒元次个万亿".Contains(b));
@@ -66,7 +69,7 @@ public static class CaptionBreaker
         if (Stop.Contains(s[k]) || s[k] == '\n') return true;
         if (s[k] != '.') return false;
         if (k+1 < s.Length && Latin(s[k+1]) && k > 0 && Latin(s[k-1])) return false;
-        string prior = s[..(k+1)];
+        string prior = s[Math.Max(0,k-10)..(k+1)];
         return !Regex.IsMatch(prior, @"(?i)(?:\b(?:mr|mrs|ms|dr|prof|sr|jr|vs|etc)|(?:\b[a-z]\.)+[a-z])\.$");
     }
 
@@ -112,7 +115,8 @@ public static class CaptionBreaker
     }
 
     public static List<Caption> Split(string text, double start, double end,
-                                      string[]? tokens = null, float[]? times = null, float[]? audio = null)
+                                      string[]? tokens = null, float[]? times = null, float[]? audio = null,
+                                      CaptionPreview? preview = null)
     {
         text = text.Trim();
         if (text.Length == 0) return [];
@@ -143,34 +147,58 @@ public static class CaptionBreaker
             last = i;
         }
 
-        var parts = new List<Caption>();
-        for (int from = 0; from < text.Length;) {
-            int cut = text.Length, best = -1;
-            double high = double.NegativeInfinity;
-            for (int i = from+1; i < text.Length; i++) {
-                double size = width[i] - width[from];
-                if (Protected(text, i)) continue;
-                if (SentenceEnd(text, i)) { cut = i; break; }
-                double remaining = width[^1] - width[i];
-                bool soft = Comma.Contains(text[i-1]);
+        // Find the best set of breaks up to each position, limiting the
+        // search to one line. A long indivisible word may exceed the target.
+        var candidates = new List<int> {0};
+        var cost = new double[text.Length+1];
+        var parent = new int[text.Length+1];
+        preview?.Begin(text);
+        for (int i = 1; i <= text.Length; i++) {
+            bool lastChar = i == text.Length;
+            if (!lastChar && Protected(text, i)) continue;
+            bool required = lastChar || SentenceEnd(text,i) || preview?.Locked(i) == true;
+            double penalty = 0;
+            if (!required) {
+                bool comma = Comma.Contains(text[i-1]);
                 bool phrase = Starters.Any(s => text.AsSpan(i).StartsWith(s, StringComparison.Ordinal));
-                bool gap = pauses[i] >= .50 || soft && pauses[i] >= .23;
-                if (remaining >= 3 && (size >= 7 && gap || size >= 11 && soft || size >= 15 && phrase)) {
-                    cut = i;
-                    break;
-                }
-                if (size >= 4 && remaining >= 3) {
-                    double score = (soft ? 12 : 0) + (phrase ? 9 : 0) + Math.Min(8, pauses[i]*22)
-                        + (char.IsWhiteSpace(text[i-1]) ? 5 : 0) - Math.Abs(size-17)*.36;
-                    if ("的在和与从把对是将了及这那第".Contains(text[i-1])) score -= 5;
-                    if ("的了吗呢着过".Contains(text[i])) score -= 8;
-                    if (score > high) { high = score; best = i; }
-                }
-                if (best > from && (size >= 23 || size >= 14 && time[i] - time[from] > 8.0)) {
-                    cut = best;
-                    break;
+                if (preview?.Preferred(i) == true) penalty -= 4;
+                if (comma) penalty -= 19;
+                if (phrase) penalty -= comma ? 2 : 11;
+                if (char.IsWhiteSpace(text[i-1])) penalty -= 5;
+                if ("的在和与从把对是将了及这那第新每".Contains(text[i-1])) penalty += 9;
+                if ("的了吗呢着过们".Contains(text[i])) penalty += 12;
+                penalty -= pauses[i] >= .5 ? 29 :
+                    Math.Min(comma || phrase ? 22 : 13, Math.Max(0,pauses[i]-.10)*80);
+                if (comma && pauses[i] >= .14) penalty -= 4;
+            }
+            cost[i] = double.PositiveInfinity;
+            double limit = required && char.IsPunctuation(text[i-1]) ? 24 : 23;
+            for (int k = candidates.Count-1; k >= 0; k--) {
+                int j = candidates[k];
+                double size = width[i]-width[j];
+                if (size > limit && k < candidates.Count-1) break;
+                double delta = size-15, tiny = Math.Max(0,6-size);
+                double slow = Math.Max(0,time[i]-time[j]-8);
+                double line = 19 + delta*delta*.08 + tiny*tiny*3 + slow*slow*3;
+                // SenseVoice punctuation often groups several complete clauses
+                // with commas. Prefer one after a substantial clause, but don't
+                // strand a two-character tail or split a compact list.
+                bool clause = !required && Comma.Contains(text[i-1]) && size >= 11;
+                double score = cost[j]+line+penalty - (clause ? 6 : 0);
+                if (score < cost[i]) {
+                    cost[i] = score;
+                    parent[i] = j;
                 }
             }
+            if (required) candidates.Clear();
+            candidates.Add(i);
+        }
+        var breaks = new Stack<int>();
+        for (int i = text.Length; i > 0; i = parent[i]) breaks.Push(i);
+        preview?.Observe(breaks);
+        var parts = new List<Caption>();
+        int from = 0;
+        foreach (int cut in breaks) {
             string part = text[from..cut].Trim();
             if (part.Length > 0) {
                 double a = start + time[from];
@@ -180,8 +208,35 @@ public static class CaptionBreaker
                 else parts.Add(new(a, b, part));
             }
             from = cut;
-            while (from < text.Length && char.IsWhiteSpace(text[from])) from++;
         }
         return parts;
+    }
+}
+
+// Remember only the positions that two consecutive drafts agree on. As
+// soon as the ASR revises that prefix, let the affected lines reflow.
+public sealed class CaptionPreview
+{
+    private string previous = "";
+    private int shared;
+    private HashSet<int> proposed = [];
+    private readonly HashSet<int> locked = [];
+
+    internal void Begin(string text)
+    {
+        shared = 0;
+        while (shared < previous.Length && shared < text.Length && previous[shared] == text[shared]) shared++;
+        locked.RemoveWhere(i => i >= shared);
+        previous = text;
+    }
+
+    internal bool Locked(int i) => locked.Contains(i);
+    internal bool Preferred(int i) => i+3 <= shared && proposed.Contains(i);
+
+    internal void Observe(IEnumerable<int> breaks)
+    {
+        var next = breaks.Where(i => i < previous.Length).ToHashSet();
+        locked.UnionWith(next.Where(Preferred));
+        proposed = next;
     }
 }

@@ -26,6 +26,8 @@ public record Options
     public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "听墨记录");
     public int Size { get; set; } = 23;
     public double Opacity { get; set; } = 0.89;
+    public double? CaptionLeft { get; set; }
+    public double? CaptionTop { get; set; }
     public static Options Load()
     {
         try { return JsonSerializer.Deserialize<Options>(File.ReadAllText(SettingsPath)) ?? new(); }
@@ -36,14 +38,23 @@ public record Options
 public partial class Overlay : Window
 {
     private readonly ConsoleWindow console;
+    private readonly Options position;
     public Overlay(ConsoleWindow console, Options settings)
     {
         this.console = console;
+        position = settings;
         InitializeComponent();
         var desktop = SystemParameters.WorkArea;
         Width = Math.Min(640, desktop.Width - 40);
         Left = desktop.Left + (desktop.Width - Width) / 2;
         Top = desktop.Bottom - 204;
+        if (settings.CaptionLeft is double x && settings.CaptionTop is double y &&
+            x+Width >= SystemParameters.VirtualScreenLeft+100 && y >= SystemParameters.VirtualScreenTop &&
+            x <= SystemParameters.VirtualScreenLeft+SystemParameters.VirtualScreenWidth-100 &&
+            y <= SystemParameters.VirtualScreenTop+SystemParameters.VirtualScreenHeight-36) {
+            Left = x;
+            Top = y;
+        }
         Refresh(settings);
     }
     public void Refresh(Options options)
@@ -54,7 +65,29 @@ public partial class Overlay : Window
         Scroller.MaxHeight = Line.LineHeight * 2;
     }
     public void Caption(string text) { Line.Text = text; Scroller.ScrollToEnd(); }
-    private void Drag(object sender, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); }
+    private bool IsDragTarget(Point point)
+    {
+        var hit = Shell.InputHitTest(point) as DependencyObject;
+        return hit != null && hit != CloseButton && hit != ConsoleButton &&
+               !CloseButton.IsAncestorOf(hit) && !ConsoleButton.IsAncestorOf(hit);
+    }
+
+    internal void VerifyDragTargets()
+    {
+        bool Draggable(FrameworkElement item) => IsDragTarget(item.TranslatePoint(
+            new Point(item.ActualWidth / 2, item.ActualHeight / 2), Shell));
+        if (!Draggable(Scroller) || !Draggable(Grip) || Draggable(ConsoleButton) || Draggable(CloseButton))
+            throw new InvalidOperationException("浮窗拖动区域与按钮重叠");
+    }
+
+    private void Drag(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || !IsDragTarget(e.GetPosition(Shell))) return;
+        e.Handled = true;
+        DragMove();
+        position.CaptionLeft = Left;
+        position.CaptionTop = Top;
+    }
     private void Console(object sender, RoutedEventArgs e) { console.WindowState = WindowState.Normal; console.Activate(); }
     private void HidePanel(object sender, RoutedEventArgs e) => console.SetOverlay(false);
     protected override void OnClosing(CancelEventArgs e)
@@ -90,7 +123,10 @@ public partial class ConsoleWindow : Window
             window.Loaded += (_, _) => {
                 window.SetOverlay(true);
                 window.Display("听墨 · 字幕窗口自检");
-                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(window.Close));
+                window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+                    window.overlay.VerifyDragTargets();
+                    window.Close();
+                }));
             };
         }
         app.Run(window);

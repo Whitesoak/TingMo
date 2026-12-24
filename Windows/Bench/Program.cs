@@ -7,7 +7,7 @@ SentenceTests.Check(directory);
 SelfTest.Check(directory, files.First());
 string result = "";
 int previewCount = 0;
-using var engine = new Engine(directory, "zh", "", c => result += c.Text, s => previewCount++, !args.Contains("--formatted"));
+using var engine = new Engine(directory, "zh", "", c => result += c.Text + "\n", s => previewCount++, !args.Contains("--formatted"));
 foreach (string path in files) {
     using var wave = new WaveFileReader(path);
     var source = wave.ToSampleProvider();

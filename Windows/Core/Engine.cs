@@ -23,6 +23,7 @@ public sealed class Engine : IDisposable
     private int fill, lastPreview;
     private double origin;
     private bool talking;
+    private CaptionPreview layout = new();
     private static readonly Regex Tags = new(@"<\|[^|]*\|>", RegexOptions.Compiled);
 
     public Engine(string models, string language, string terms, Action<Caption> final, Action<string>? draft, bool spokenNumbers = false)
@@ -94,6 +95,7 @@ public sealed class Engine : IDisposable
             vad.Pop();
             double start = origin + segment.Start / (double)Rate;
             foreach (var part in Recognize(segment.Samples, start, true)) commit(part);
+            layout = new();
             rolling.Clear();
             lastPreview = 0;
         }
@@ -112,7 +114,8 @@ public sealed class Engine : IDisposable
             && !text.Any(c => "。！？；".Contains(c))) {
             text = CaptionBreaker.Restore(text, punctuation.AddPunct(text), final);
         }
-        return CaptionBreaker.Split(text, start, start + audio.Length / (double)Rate, raw.Tokens, raw.Timestamps, audio);
+        return CaptionBreaker.Split(text, start, start + audio.Length / (double)Rate, raw.Tokens, raw.Timestamps, audio,
+                                    final ? null : layout);
     }
 
     // A record boundary forces completion before switching files. The sample
@@ -123,6 +126,7 @@ public sealed class Engine : IDisposable
         vad.Flush();
         Drain();
         vad.Reset();
+        layout = new();
         rolling.Clear();
         talking = false;
         lastPreview = 0;

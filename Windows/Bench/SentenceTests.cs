@@ -33,6 +33,23 @@ public static class SentenceTests
         var parts = CaptionBreaker.Split(longLine, 0, 9);
         Require(parts.Count == 2 && parts[1].Text.StartsWith("然后") &&
                 string.Concat(parts.Select(x=>x.Text)) == longLine, "long unpunctuated input");
+        const string question = "我们今天先把会议纪要发出去，好吗？明天继续讨论。";
+        var questionLines = CaptionBreaker.Split(question,0,6);
+        Require(questionLines.Count == 2 && questionLines[0].Text.EndsWith("，好吗？"), "orphan question");
+        const string invoice = "请把报销金额改为12,345.67元，明天上午10:30之前发给我。";
+        var amounts = CaptionBreaker.Split(invoice,0,8);
+        Require(amounts.Any(p => p.Text.Contains("12,345.67元")) && amounts.Any(p => p.Text.Contains("10:30"))
+                && string.Concat(amounts.Select(p => p.Text)) == invoice, "payment and clock");
+        var preview = new CaptionPreview();
+        const string seed = "已经收到大家提交的会议文件然后请大家确认明天下午的安排";
+        var first = CaptionBreaker.Split(seed,0,6,preview: preview);
+        CaptionBreaker.Split(seed+"和",0,6,preview: preview);
+        var next = CaptionBreaker.Split(seed+"和下周的工作计划",0,7,preview: preview);
+        Require(first.Count > 1 && first[0].Text == next[0].Text, "preview moved a confirmed line: "+string.Join("|", first)+" => "+string.Join("|",next));
+        const string correction = "已经收到通知。请等一下。";
+        var revised = CaptionBreaker.Split(correction,0,4,preview: preview);
+        Require(revised.Count == 2 && string.Concat(revised.Select(p => p.Text)) == correction, "preview swallowed correction");
+
         var config = new OfflinePunctuationConfig();
         config.Model.CtTransformer = Path.Combine(models, "punct.int8.onnx");
         using var model = new OfflinePunctuation(config);
