@@ -36,7 +36,9 @@ public static class SelfTest
             using var file1 = new Transcript(temp, true, 4);
             using var file2 = new Transcript(temp, true, 4);
             file1.Append(new Caption(4.25, 5, "你好"));
-            if (file1.PathName == file2.PathName || !File.ReadAllText(file1.PathName).Contains("00:00:00,250 --> 00:00:01,000"))
+            // A reader must allow the existing writer to continue on Windows.
+            using var tail = new StreamReader(new FileStream(file1.PathName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            if (file1.PathName == file2.PathName || !tail.ReadToEnd().Contains("00:00:00,250 --> 00:00:01,000"))
                 throw new Exception("SRT export failed");
         } finally { Directory.Delete(temp, true); }
         Console.WriteLine("48 kHz stereo, recording boundaries, duplicate names and SRT verified.");
