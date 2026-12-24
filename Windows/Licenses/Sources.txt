@@ -1,0 +1,19 @@
+听墨 Windows 版 · 第三方组件
+
+语音识别基于阿里巴巴 FunAudioLLM 团队的 SenseVoiceSmall
+https://github.com/FunAudioLLM/SenseVoice
+模型由 k2-fsa / sherpa-onnx 转换为 INT8 ONNX，原始包名为
+sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+许可见 FunASR-model.txt。模型文件未经修改。
+
+语音活动检测由 Silero Team 的 Silero VAD 提供
+https://github.com/snakers4/silero-vad
+推理框架为 Next-gen Kaldi 团队的 sherpa-onnx 和 Microsoft ONNX Runtime
+https://github.com/k2-fsa/sherpa-onnx
+https://github.com/microsoft/onnxruntime
+音频读写和重采样由 Mark Heath 及贡献者开发的 NAudio 提供
+https://github.com/naudio/NAudio
+桌面环境为 Microsoft .NET 和 WPF
+https://github.com/dotnet/runtime
+https://github.com/dotnet/wpf

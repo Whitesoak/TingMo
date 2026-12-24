@@ -1,0 +1,36 @@
+name: Windows offline checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Windows/**', 'Scripts/windows.py', 'Benchmarks/**', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish app and verify model hashes
+        run: python Scripts/windows.py --no-zip
+      - name: Launch console and floating window
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "dist/TingMo-Windows-x64/TingMo.exe" -ArgumentList "--smoke-test" -PassThru
+          if (!$app.WaitForExit(30000)) { throw "Window startup timed out" }
+          if ($app.ExitCode -ne 0) { throw "Exit code $($app.ExitCode)" }
+      - name: Benchmark default and spoken-number modes
+        shell: pwsh
+        run: |
+          python Benchmarks/samples.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project Windows/Bench -c Release -- dist/TingMo-Windows-x64/models .build/aishell
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python Benchmarks/score.py .win
+          dotnet run --project Windows/Bench -c Release --no-build -- dist/TingMo-Windows-x64/models .build/aishell --spoken
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python Benchmarks/score.py .win

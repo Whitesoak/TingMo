@@ -1,0 +1,14 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.xcuserstate
+*.wav
+*.m4a
+*.srt
+**/bin/
+**/obj/
+*.onnx
+*.bz2
+*.user
+.vs/

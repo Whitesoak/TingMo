@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>听墨</string>
+    <key>CFBundleDisplayName</key><string>听墨</string>
+    <key>CFBundleIdentifier</key><string>io.github.whitesoak.TingMo</string>
+    <key>CFBundleExecutable</key><string>TingMo</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>1.0.0</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleLocalizations</key><array><string>zh-Hans</string></array>
+    <key>LSMinimumSystemVersion</key><string>26.0</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSMicrophoneUsageDescription</key><string>选择麦克风时，听墨会将周围的语音在本机转为字幕，不保存录音。</string>
+    <key>NSAudioCaptureUsageDescription</key><string>听墨需要读取电脑播放的声音并在本机转为字幕，不采集屏幕画面。</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>听墨使用本机语音模型生成实时字幕。</string>
+</dict>
+</plist>
