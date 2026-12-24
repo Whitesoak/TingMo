@@ -6,7 +6,7 @@ var files = Directory.GetFiles(args[1], "*.wav").OrderBy(x => x);
 SelfTest.Check(directory, files.First());
 string result = "";
 int previewCount = 0;
-using var engine = new Engine(directory, "zh", "", c => result += c.Text, s => previewCount++, args.Contains("--spoken"));
+using var engine = new Engine(directory, "zh", "", c => result += c.Text, s => previewCount++, !args.Contains("--formatted"));
 foreach (string path in files) {
     using var wave = new WaveFileReader(path);
     var source = wave.ToSampleProvider();

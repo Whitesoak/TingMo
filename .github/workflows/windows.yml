@@ -23,7 +23,7 @@ jobs:
           $app = Start-Process -FilePath "dist/TingMo-Windows-x64/TingMo.exe" -ArgumentList "--smoke-test" -PassThru
           if (!$app.WaitForExit(30000)) { throw "Window startup timed out" }
           if ($app.ExitCode -ne 0) { throw "Exit code $($app.ExitCode)" }
-      - name: Benchmark default and spoken-number modes
+      - name: Benchmark spoken-number and formatted modes
         shell: pwsh
         run: |
           python Benchmarks/samples.py
@@ -31,6 +31,6 @@ jobs:
           dotnet run --project Windows/Bench -c Release -- dist/TingMo-Windows-x64/models .build/aishell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python Benchmarks/score.py .win
-          dotnet run --project Windows/Bench -c Release --no-build -- dist/TingMo-Windows-x64/models .build/aishell --spoken
+          dotnet run --project Windows/Bench -c Release --no-build -- dist/TingMo-Windows-x64/models .build/aishell --formatted
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python Benchmarks/score.py .win

@@ -20,7 +20,7 @@ public record Options
     public bool Microphone { get; set; }
     public bool Automatic { get; set; } = true;
     public bool Srt { get; set; }
-    public bool Spoken { get; set; }
+    public bool Spoken { get; set; } = true;
     public string Language { get; set; } = "zh";
     public string Terms { get; set; } = "";
     public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "听墨记录");
