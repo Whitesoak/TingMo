@@ -3,6 +3,7 @@ using TingMo;
 
 var directory = Path.GetFullPath(args[0]);
 var files = Directory.GetFiles(args[1], "*.wav").OrderBy(x => x);
+SelfTest.Check(directory, files.First());
 string result = "";
 int previewCount = 0;
 using var engine = new Engine(directory, "zh", "", c => result += c.Text, s => previewCount++, args.Contains("--spoken"));

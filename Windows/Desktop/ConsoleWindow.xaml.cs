@@ -81,6 +81,9 @@ public partial class ConsoleWindow : Window
     [STAThread]
     public static void Main(string[] args)
     {
+        // A relative model path also works with native libraries that expect
+        // narrow paths, including on computers with non-ASCII account names.
+        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var window = new ConsoleWindow();
         if (args.Contains("--smoke-test")) {
@@ -225,6 +228,7 @@ public partial class ConsoleWindow : Window
         SetOverlay(false);
         IdleWave();
         Controls();
+        if (closing) UI(Close);
     }
     private async void Shutdown(object? sender, CancelEventArgs e)
     {
@@ -234,7 +238,6 @@ public partial class ConsoleWindow : Window
         if (session != null) {
             e.Cancel = true;
             await Stop();
-            UI(Close);
             return;
         }
         Exiting = true;

@@ -23,7 +23,7 @@ public sealed class Session
     private Transcript? log;
     private Task? worker;
     private System.Threading.Timer? timer;
-    private bool stopping;
+    private volatile bool stopping;
     private long samples;
     public double Elapsed => watch.Elapsed.TotalSeconds;
 
@@ -40,7 +40,7 @@ public sealed class Session
 
     public async Task Start(bool record)
     {
-        string models = Path.Combine(AppContext.BaseDirectory, "models");
+        const string models = "models";
         engine = await Task.Run(() => new Engine(models, settings.Language, settings.Terms, Save, preview, settings.Spoken));
         capture = settings.Microphone ? new WasapiCapture() : new WasapiLoopbackCapture();
         audio = new Resampler(capture.WaveFormat);
