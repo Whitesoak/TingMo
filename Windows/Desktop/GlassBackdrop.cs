@@ -24,6 +24,7 @@ internal sealed class GlassBackdrop : IDisposable
     private CompositionBackdropBrush? brush;
     private CompositionGeometricClip? clip;
     private float frost;
+    internal bool Active => visual != null && surface != 0 && frost > 0 && Available;
 
     internal bool Available { get; private set; } =
         OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemParameters.HighContrast;
@@ -90,7 +91,8 @@ internal sealed class GlassBackdrop : IDisposable
             corners!.Size = size;
             corners.CornerRadius = new Vector2(30f * (float)VisualTreeHelper.GetDpi(panel).DpiScaleX);
             const int noActivate = 0x10, showWindow = 0x40;
-            SetWindowPos(surface, hwnd, rect.Left, rect.Top, (int)size.X, (int)size.Y, noActivate | showWindow);
+            if (!SetWindowPos(surface, hwnd, rect.Left, rect.Top, (int)size.X, (int)size.Y, noActivate | showWindow))
+                throw new InvalidOperationException("无法定位磨砂背景");
         }
         catch (Exception ex) when (ex is COMException or InvalidOperationException or InvalidCastException
                                    or NotSupportedException or ArgumentException or UnauthorizedAccessException) {

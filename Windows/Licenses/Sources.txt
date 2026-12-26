@@ -24,3 +24,7 @@ https://modelscope.cn/models/iic/punc_ct-transformer_zh-cn-common-vocab272727-py
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/punctuation-models
 sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2
 内含的 model.int8.onnx 在应用中重命名为 punct.int8.onnx，权重未经修改。许可见 FunASR-model.txt。
+
+Windows 11 的磨砂浮窗通过 Windows SDK .NET 投影调用系统合成器。
+https://www.nuget.org/packages/Microsoft.Windows.SDK.NET.Ref/
+https://github.com/microsoft/CsWinRT

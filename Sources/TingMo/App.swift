@@ -13,29 +13,78 @@ enum App {
     }
 }
 
-// SwiftUI text and hover tracking can consume the initial click before
-// AppKit's background dragging sees it. Route the event at the panel.
-final class CaptionPanel: NSPanel {
-    static let controlsWidth: CGFloat = 3 * 26 + 2 * 4
-    static func isDragPoint(_ point: CGPoint, size: CGSize) -> Bool {
-        let controls = CGRect(x: size.width - 20 - controlsWidth, y: size.height - 30,
-                              width: controlsWidth, height: 24)
-        return CGRect(origin: .zero, size: size).contains(point) && !controls.contains(point)
+// The visual layout and the input router share one coordinate system.
+// Moving from ANY part of the window (including a button) starts a drag.
+// Only a stationary release in the original target can invoke a command.
+enum CaptionCommand: Int, CaseIterable {
+    case appearance, console, listening, hide
+    static let width: CGFloat = 44
+    static let height: CGFloat = 40
+    static let right: CGFloat = 12
+    static let top: CGFloat = 3
+
+    static func hit(_ point: NSPoint, in size: NSSize) -> CaptionCommand? {
+        let left = size.width - right - width * CGFloat(allCases.count)
+        let x = point.x - left
+        let y = size.height - top - point.y
+        guard x >= 0, x < width * CGFloat(allCases.count), y >= 0, y < height else { return nil }
+        return CaptionCommand(rawValue: Int(x / width))
     }
 
-    private var grab: NSPoint?
+    @MainActor func run(_ model: Controller) {
+        switch self {
+        case .appearance: model.showGlassControls.toggle()
+        case .console: model.showConsole?()
+        case .listening: if model.phase != .finishing { model.toggle() }
+        case .hide: model.floating = false
+        }
+    }
+}
+
+struct CaptionGrab {
+    let point: NSPoint
+    let origin: NSPoint
+    private(set) var moved = false
+
+    init(point: NSPoint, origin: NSPoint) {
+        self.point = point
+        self.origin = origin
+    }
+
+    mutating func drag(to pointer: NSPoint) -> NSPoint? {
+        let target = NSPoint(x: pointer.x - point.x, y: pointer.y - point.y)
+        if hypot(target.x - origin.x, target.y - origin.y) >= 4 { moved = true }
+        return moved ? target : nil
+    }
+
+    func click(at release: NSPoint, in size: NSSize) -> CaptionCommand? {
+        guard !moved, let action = CaptionCommand.hit(point, in: size),
+              action == CaptionCommand.hit(release, in: size) else { return nil }
+        return action
+    }
+}
+
+final class CaptionPanel: NSPanel {
+    weak var model: Controller?
+    private var grab: CaptionGrab?
 
     override func sendEvent(_ event: NSEvent) {
         switch event.type {
-        case .leftMouseDown where Self.isDragPoint(event.locationInWindow, size: frame.size):
-            grab = event.locationInWindow
+        case .leftMouseDown:
+            grab = CaptionGrab(point: event.locationInWindow, origin: frame.origin)
         case .leftMouseDragged where grab != nil:
-            guard let grab else { return }
             let pointer = convertPoint(toScreen: event.locationInWindow)
-            setFrameOrigin(NSPoint(x: pointer.x - grab.x, y: pointer.y - grab.y))
+            if let target = grab?.drag(to: pointer) {
+                if model?.showGlassControls == true { model?.showGlassControls = false }
+                setFrameOrigin(target)
+            }
         case .leftMouseUp where grab != nil:
-            grab = nil
-            UserDefaults.standard.set(NSStringFromPoint(frame.origin), forKey: "captionOrigin")
+            defer { grab = nil }
+            if grab?.moved == true {
+                UserDefaults.standard.set(NSStringFromPoint(frame.origin), forKey: "captionOrigin")
+            } else if let model {
+                grab?.click(at: event.locationInWindow, in: frame.size)?.run(model)
+            }
         default:
             super.sendEvent(event)
         }
@@ -71,12 +120,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         console.center()
         console.setFrameAutosaveName("TingMoConsole")
 
+        panel.model = model
         panel.title = "听墨字幕"
         panel.isFloatingPanel = true
         panel.level = .floating
-        panel.backgroundColor = .clear
+        // Fully clear pixels pass clicks through to other apps. A one-step
+        // alpha hit surface retains dragging even with both controls at zero.
+        panel.backgroundColor = NSColor.white.withAlphaComponent(1.0 / 255)
         panel.isOpaque = false
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.isMovable = true
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
@@ -101,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func updatePanelSize() {
         let screen = panel.screen ?? NSScreen.main
         let width = min(640, (screen?.visibleFrame.width ?? 900) - 36)
-        let size = NSSize(width: width, height: ceil(43 + model.fontSize * 2.85))
+        let size = NSSize(width: width, height: ceil(CaptionCommand.top + CaptionCommand.height + 10 + model.fontSize * 2.85))
         panel.setContentSize(size)
         withObservationTracking {
             _ = model.fontSize
@@ -112,7 +164,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func display(_ visible: Bool) {
         defer { updateMenus() }
-        if !visible { panel.orderOut(nil); return }
+        if !visible { model.showGlassControls = false; panel.orderOut(nil); return }
         if !positioned, let stored = UserDefaults.standard.string(forKey: "captionOrigin") {
             panel.setFrameOrigin(NSPointFromString(stored))
             positioned = true

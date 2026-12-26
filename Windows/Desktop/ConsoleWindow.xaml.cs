@@ -96,8 +96,13 @@ public partial class Overlay : Window
             if (ButtonAt(Center(b)) != b || b.ActualWidth < 44 || b.ActualHeight < 40 ||
                 ButtonAt(b.TranslatePoint(new Point(2,2), Shell)) != b)
                 throw new InvalidOperationException("浮窗按钮点击范围过小");
+        var sliders = new GlassControls(position, SupportsFrost);
+        if (sliders.Shade != position.Opacity || sliders.Frost != position.Frost)
+            throw new InvalidOperationException("外观设置读取失败");
         foreach (var value in new[] { 0.0, 0.5, 1.0 }) {
             Refresh(position with { Opacity = value, Frost = 1 - value });
+            if (SupportsFrost && behind.Active != (value < 1))
+                throw new InvalidOperationException("磨砂层开关失效");
             var alpha = ((SolidColorBrush)Shell.Background).Color.A;
             if (Math.Abs(alpha / 255.0 - value) > .005 || Line.Opacity != 1)
                 throw new InvalidOperationException("浮窗透明度检查失败");

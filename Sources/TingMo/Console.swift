@@ -97,19 +97,21 @@ struct Console: View {
     private var header: some View {
         HStack(spacing: 10) {
             Brand()
-            Text("听墨").font(.system(size: 22, weight: .bold))
-            Spacer()
+            HStack(spacing: 10) {
+                Text("听墨").font(.system(size: 22, weight: .bold))
+                Spacer()
+            }.frame(height: 40).contentShape(Rectangle()).gesture(WindowDragGesture())
             Button { model.floating.toggle() } label: {
                 Label(model.floating ? "隐藏浮窗" : "字幕浮窗", systemImage: "pip")
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(model.floating ? Color.pine : .ink)
-                    .padding(.horizontal, 12).frame(height: 32)
+                    .padding(.horizontal, 14).frame(height: 40).contentShape(Rectangle())
             }
             .buttonStyle(Press(fill: model.floating ? .seafoam.opacity(0.24) : .white, radius: 10))
             .help("显示或隐藏浮窗  ⌘F")
             Button { preferences.toggle() } label: {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 15, weight: .medium))
-                    .frame(width: 32, height: 32)
+                    .frame(width: 42, height: 40).contentShape(Rectangle())
             }
             .buttonStyle(Press(radius: 10))
             .help("字幕样式与术语设置")

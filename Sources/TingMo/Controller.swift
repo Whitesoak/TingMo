@@ -2,6 +2,20 @@ import AppKit
 import Observation
 import UniformTypeIdentifiers
 
+/// The slider controls the shade over the glass. Never fade the window itself.
+enum CaptionAppearance {
+    static let cornerRadius: CGFloat = 30
+
+    static func normalized(_ value: Double) -> Double {
+        value.isFinite ? min(1, max(0, value)) : 0
+    }
+
+    static func shade(_ value: Double, reduceTransparency: Bool) -> Double {
+        if reduceTransparency { return 1 }
+        return normalized(value)
+    }
+}
+
 @MainActor @Observable
 final class Controller {
     enum Phase { case idle, preparing, live, finishing }
@@ -27,9 +41,13 @@ final class Controller {
     var fontSize = UserDefaults.standard.object(forKey: "size") as? Double ?? 23 {
         didSet { UserDefaults.standard.set(fontSize, forKey: "size") }
     }
-    var opacity = UserDefaults.standard.object(forKey: "opacity") as? Double ?? 0.89 {
+    var opacity = CaptionAppearance.normalized(UserDefaults.standard.double(forKey: "opacity")) {
         didSet { UserDefaults.standard.set(opacity, forKey: "opacity") }
     }
+    var frost = CaptionAppearance.normalized(UserDefaults.standard.double(forKey: "frost")) {
+        didSet { UserDefaults.standard.set(frost, forKey: "frost") }
+    }
+    var showGlassControls = false
     var folder = UserDefaults.standard.url(forKey: "folder")
         ?? URL.documentsDirectory.appendingPathComponent("听墨记录", isDirectory: true) {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }

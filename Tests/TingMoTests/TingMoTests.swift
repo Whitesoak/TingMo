@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Testing
+import SwiftUI
 @testable import TingMo
 
 @Test func timestampRollover() {
@@ -174,14 +175,25 @@ import Testing
     #expect(result.map(\.start) == [0, 4])
 }
 
-@Test @MainActor func dragSurfaceExcludesOnlyPanelButtons() {
-    for height in [89.0, 109, 135] {
+@Test func dragAnywhereAndClickWithoutMoving() {
+    for height in [99.0, 119, 145] {
         let size = CGSize(width: 640, height: height)
-        #expect(CaptionPanel.isDragPoint(CGPoint(x: 320, y: height-18), size: size))
-        #expect(CaptionPanel.isDragPoint(CGPoint(x: 320, y: 36), size: size))
-        #expect(CaptionPanel.isDragPoint(CGPoint(x: 610, y: 24), size: size))
-        for x in [547.0, 577, 607] {
-            #expect(!CaptionPanel.isDragPoint(CGPoint(x: x, y: height-18), size: size))
+        for (i,action) in CaptionCommand.allCases.enumerated() {
+            for x in [453.0, 474, 495] {
+                for y in [4.0, 23, 42] {
+                    let at = CGPoint(x: x + Double(i)*44, y: height-y)
+                    var grab = CaptionGrab(point: at, origin: .zero)
+                    #expect(grab.drag(to: CGPoint(x: at.x+1, y: at.y)) == nil)
+                    #expect(grab.click(at: at, in: size) == action)
+                    #expect(grab.drag(to: CGPoint(x: at.x+60, y: at.y+25)) == CGPoint(x: 60, y: 25))
+                    #expect(grab.click(at: at, in: size) == nil)
+                }
+            }
+        }
+        for at in [CGPoint(x: 320, y: height-20), CGPoint(x: 6, y: 55), CGPoint(x: 611, y: 26)] {
+            #expect(CaptionCommand.hit(at, in: size) == nil)
+            var grab = CaptionGrab(point: at, origin: .zero)
+            #expect(grab.drag(to: CGPoint(x: at.x-14, y: at.y)) == CGPoint(x: -14, y: 0))
         }
     }
 }
@@ -208,4 +220,27 @@ import Testing
     let revision = "已经收到通知。请等一下。"
     #expect(preview.update(revision) == "已经收到通知。\n请等一下。")
     #expect(preview.update("") == "")
+}
+
+@Test func backgroundOpacityRange() {
+    #expect(CaptionAppearance.normalized(-0.1) == 0)
+    #expect(CaptionAppearance.normalized(.nan) == 0)
+    #expect(CaptionAppearance.normalized(1.1) == 1)
+    let values = (0...100).map { CaptionAppearance.shade(Double($0) / 100, reduceTransparency: false) }
+    #expect(values.first == 0)
+    #expect(values.last == 1)
+    #expect(zip(values, values.dropFirst()).allSatisfy { $0 < $1 })
+    #expect(CaptionAppearance.shade(0, reduceTransparency: true) == 1)
+}
+
+@Test @MainActor func clearGlassHasNoInteriorFill() throws {
+    for level in [0.0, 0.45, 1.0] {
+        let surface = CaptionGlass(opacity: level, frost: 0)
+            .frame(width: 320, height: 112)
+        let image = try #require(ImageRenderer(content: surface).cgImage)
+        let pixels = NSBitmapImageRep(cgImage: image)
+        let center = try #require(pixels.colorAt(x: 160, y: 56))
+        let expected = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 1 : level
+        #expect(abs(center.alphaComponent - expected) < 0.01)
+    }
 }
