@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -25,7 +26,8 @@ public record Options
     public string Terms { get; set; } = "";
     public string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "听墨记录");
     public int Size { get; set; } = 23;
-    public double Opacity { get; set; } = 0.89;
+    public double Opacity { get; set; }
+    public double Frost { get; set; }
     public double? CaptionLeft { get; set; }
     public double? CaptionTop { get; set; }
     public static Options Load()
@@ -39,11 +41,18 @@ public partial class Overlay : Window
 {
     private readonly ConsoleWindow console;
     private readonly Options position;
+    private readonly GlassBackdrop behind;
+    private Point? grab;
+    private Popup? editor;
+    public bool SupportsFrost => behind.Available;
+
     public Overlay(ConsoleWindow console, Options settings)
     {
         this.console = console;
         position = settings;
         InitializeComponent();
+        behind = new GlassBackdrop(this);
+        IsVisibleChanged += (_, _) => { if (!IsVisible && editor != null) editor.IsOpen = false; };
         var desktop = SystemParameters.WorkArea;
         Width = Math.Min(640, desktop.Width - 40);
         Left = desktop.Left + (desktop.Width - Width) / 2;
@@ -59,34 +68,85 @@ public partial class Overlay : Window
     }
     public void Refresh(Options options)
     {
-        Shell.Background = new SolidColorBrush(Color.FromArgb((byte)(255*options.Opacity), 9, 22, 20));
+        // A completely zero alpha would pass mouse events to the app below.
+        byte alpha = (byte)Math.Max(1, Math.Round(255 * Math.Clamp(options.Opacity, 0, 1)));
+        Shell.Background = new SolidColorBrush(Color.FromArgb(alpha, 14, 18, 21));
+        behind.Set(alpha == 255 ? 0 : options.Frost);
         Line.FontSize = options.Size;
         Line.LineHeight = options.Size * 1.4;
-        Scroller.MaxHeight = Line.LineHeight * 2;
+        Scroller.Height = Line.LineHeight * 2 + 6;
     }
     public void Caption(string text) { Line.Text = text; Scroller.ScrollToEnd(); }
-    private bool IsDragTarget(Point point)
+    private Button? ButtonAt(Point point)
     {
-        var hit = Shell.InputHitTest(point) as DependencyObject;
-        return hit != null && hit != CloseButton && hit != ConsoleButton &&
-               !CloseButton.IsAncestorOf(hit) && !ConsoleButton.IsAncestorOf(hit);
+        foreach (var item in new[] { CloseButton, ConsoleButton, GlassButton }) {
+            var local = Shell.TranslatePoint(point, item);
+            if (new Rect(item.RenderSize).Contains(local)) return item;
+        }
+        return null;
     }
 
     internal void VerifyDragTargets()
     {
-        bool Draggable(FrameworkElement item) => IsDragTarget(item.TranslatePoint(
-            new Point(item.ActualWidth / 2, item.ActualHeight / 2), Shell));
-        if (!Draggable(Scroller) || !Draggable(Grip) || Draggable(ConsoleButton) || Draggable(CloseButton))
+        Point Center(FrameworkElement item) => item.TranslatePoint(
+            new Point(item.ActualWidth / 2, item.ActualHeight / 2), Shell);
+        if (ButtonAt(Center(Scroller)) != null || ButtonAt(Center(Grip)) != null)
             throw new InvalidOperationException("浮窗拖动区域与按钮重叠");
+        foreach (var b in new[] { CloseButton, ConsoleButton, GlassButton })
+            if (ButtonAt(Center(b)) != b || b.ActualWidth < 44 || b.ActualHeight < 40 ||
+                ButtonAt(b.TranslatePoint(new Point(2,2), Shell)) != b)
+                throw new InvalidOperationException("浮窗按钮点击范围过小");
+        foreach (var value in new[] { 0.0, 0.5, 1.0 }) {
+            Refresh(position with { Opacity = value, Frost = 1 - value });
+            var alpha = ((SolidColorBrush)Shell.Background).Color.A;
+            if (Math.Abs(alpha / 255.0 - value) > .005 || Line.Opacity != 1)
+                throw new InvalidOperationException("浮窗透明度检查失败");
+        }
+        Refresh(position);
     }
 
-    private void Drag(object sender, MouseButtonEventArgs e)
+    private void BeginGrab(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || !IsDragTarget(e.GetPosition(Shell))) return;
-        e.Handled = true;
+        if (Shell.CaptureMouse()) {
+            grab = e.GetPosition(Shell);
+            e.Handled = true;
+        }
+    }
+    private void MoveGrab(object sender, MouseEventArgs e)
+    {
+        if (grab == null || e.LeftButton != MouseButtonState.Pressed || !Shell.IsMouseCaptured ||
+            (e.GetPosition(Shell)-grab.Value).Length < 4) return;
+        grab = null;
+        Shell.ReleaseMouseCapture();
         DragMove();
         position.CaptionLeft = Left;
         position.CaptionTop = Top;
+    }
+    private void EndGrab(object sender, MouseButtonEventArgs e)
+    {
+        if (grab == null) return;
+        var button = ButtonAt(grab.Value);
+        grab = null;
+        Shell.ReleaseMouseCapture();
+        e.Handled = true;
+        if (button != null && button == ButtonAt(e.GetPosition(Shell)))
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+    private void EditGlass(object sender, RoutedEventArgs e)
+    {
+        if (editor?.IsOpen == true) { editor.IsOpen = false; return; }
+        var sliders = new GlassControls(position, SupportsFrost);
+        sliders.Changed += () => {
+            position.Opacity = sliders.Shade;
+            position.Frost = sliders.Frost;
+            Refresh(position);
+        };
+        editor = new Popup { PlacementTarget = Shell, Placement = PlacementMode.Top, StaysOpen = false,
+            AllowsTransparency = true, Child = new Border { Width = 290, Padding = new Thickness(18,10,18,16),
+                Background = Brushes.White, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(20), Child = sliders } };
+        editor.Closed += (_, _) => console.SaveOptions();
+        editor.IsOpen = true;
     }
     private void Console(object sender, RoutedEventArgs e) { console.WindowState = WindowState.Normal; console.Activate(); }
     private void HidePanel(object sender, RoutedEventArgs e) => console.SetOverlay(false);
@@ -174,7 +234,7 @@ public partial class ConsoleWindow : Window
         }
     }
 
-    private void SaveOptions()
+    internal void SaveOptions()
     {
         options.Microphone = SourceChoice.SelectedIndex == 1;
         options.Automatic = Automatic.IsChecked == true;
@@ -353,9 +413,13 @@ public partial class ConsoleWindow : Window
         Title("浮窗字号");
         var size = new Slider { Minimum = 16, Maximum = 34, IsSnapToTickEnabled = true, TickFrequency = 1, Value = options.Size };
         panel.Children.Add(size);
-        Title("底色不透明度");
-        var opacity = new Slider { Minimum = 0.35, Maximum = 1, Value = options.Opacity };
-        panel.Children.Add(opacity);
+        var glass = new GlassControls(options, overlay.SupportsFrost);
+        panel.Children.Add(glass);
+        void Preview() => overlay.Refresh(options with {
+            Size = (int)size.Value, Opacity = glass.Shade, Frost = glass.Frost });
+        size.ValueChanged += (_, _) => Preview();
+        glass.Changed += Preview;
+        dialog.Closed += (_, _) => overlay.Refresh(options);
         var spoken = new CheckBox { Content = "保留口述数字（下次识别生效）", IsChecked = options.Spoken, Margin = new Thickness(0,14,0,4) };
         panel.Children.Add(spoken);
         Title("固定纠错，每行一条，例如 听莫 => 听墨");
@@ -364,7 +428,8 @@ public partial class ConsoleWindow : Window
         var save = new Button { Content = "保存设置", Margin = new Thickness(0,16,0,0) };
         save.Click += (_, _) => {
             options.Size = (int)size.Value;
-            options.Opacity = opacity.Value;
+            options.Opacity = glass.Shade;
+            options.Frost = glass.Frost;
             options.Terms = terms.Text;
             options.Spoken = spoken.IsChecked == true;
             SaveOptions();

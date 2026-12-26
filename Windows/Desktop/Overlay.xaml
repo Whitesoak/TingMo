@@ -2,21 +2,55 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Topmost="True" AllowsTransparency="True"
         ShowInTaskbar="False" ShowActivated="False" WindowStyle="None" ResizeMode="NoResize"
         Background="Transparent" FontFamily="Microsoft YaHei UI" SizeToContent="Height">
-    <Border x:Name="Shell" CornerRadius="18" Padding="20,9,20,14" PreviewMouseLeftButtonDown="Drag" Cursor="SizeAll">
-      <StackPanel>
-        <Grid Margin="0,0,0,3">
-          <DockPanel>
-            <TextBlock Text="听墨" Foreground="#83F5CE" VerticalAlignment="Center"/>
-            <Button x:Name="CloseButton" Cursor="Hand" Content="✕" DockPanel.Dock="Right" Click="HidePanel" Foreground="White" Padding="6,1"
-                    Background="Transparent" BorderThickness="0" ToolTip="隐藏浮窗"/>
-            <Button x:Name="ConsoleButton" Cursor="Hand" Content="控制台" HorizontalAlignment="Right" Click="Console" Foreground="#DCFFF7"
-                    Padding="6,1" Background="Transparent" BorderThickness="0"/>
-          </DockPanel>
-          <Border x:Name="Grip" Width="36" Height="4" CornerRadius="2" Background="#66FFFFFF" ToolTip="按住字幕或背景拖动浮窗"/>
-        </Grid>
-        <ScrollViewer x:Name="Scroller" IsHitTestVisible="False" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center">
-          <TextBlock x:Name="Line" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" FontWeight="Medium"/>
-        </ScrollViewer>
-      </StackPanel>
-    </Border>
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="MinWidth" Value="44"/>
+      <Setter Property="Height" Value="40"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Target" CornerRadius="13" Background="Transparent">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Target" Property="Background" Value="#3023292D"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+  <Border x:Name="Shell" CornerRadius="30" Padding="12,3,12,10" Cursor="SizeAll" BorderThickness="1"
+          PreviewMouseLeftButtonDown="BeginGrab" PreviewMouseMove="MoveGrab" PreviewMouseLeftButtonUp="EndGrab">
+    <Border.BorderBrush>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#D4FFFFFF" Offset="0"/>
+        <GradientStop Color="#4CFFFFFF" Offset=".36"/>
+        <GradientStop Color="#99FFFFFF" Offset="1"/>
+      </LinearGradientBrush>
+    </Border.BorderBrush>
+    <StackPanel>
+      <Grid>
+        <Grid.Effect><DropShadowEffect ShadowDepth="1" BlurRadius="4" Opacity="0.95"/></Grid.Effect>
+        <DockPanel LastChildFill="False">
+          <TextBlock Text="听墨" Foreground="#A0FFDE" FontSize="13" Margin="10,0" VerticalAlignment="Center"/>
+          <Button x:Name="CloseButton" Content="✕" DockPanel.Dock="Right" Click="HidePanel" ToolTip="隐藏浮窗"/>
+          <Button x:Name="ConsoleButton" Content="控制台" FontSize="13" Width="62" DockPanel.Dock="Right" Click="Console"/>
+          <Button x:Name="GlassButton" Content="◐" FontFamily="Segoe UI Symbol" FontSize="20"
+                  DockPanel.Dock="Right" Click="EditGlass" ToolTip="不透明度与磨砂"/>
+        </DockPanel>
+        <Border x:Name="Grip" Width="54" Height="5" CornerRadius="3" Background="#99FFFFFF" ToolTip="按住任意位置拖动浮窗"/>
+      </Grid>
+      <ScrollViewer x:Name="Scroller" Margin="8,0" IsHitTestVisible="False" VerticalScrollBarVisibility="Hidden" VerticalAlignment="Center">
+        <TextBlock x:Name="Line" Padding="3" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" FontWeight="Medium">
+          <TextBlock.Effect><DropShadowEffect BlurRadius="5" Opacity="1" ShadowDepth="1.5"/></TextBlock.Effect>
+        </TextBlock>
+      </ScrollViewer>
+    </StackPanel>
+  </Border>
 </Window>
